@@ -36,11 +36,8 @@ async function run() {
     return;
   }
 
-  // প্রতি ১৫ মিনিটে ৩টা করে নতুন কোট Firestore-এ পাঠাবে
-  const batchItems = queue.splice(0, 3);
-
-  for (const item of batchItems) {
-    const expiresAt = admin.firestore.Timestamp.fromMillis(Date.now() + 15 * 60 * 1000);
+  for (const item of queue) {
+    const expiresAt = admin.firestore.Timestamp.fromMillis(Date.now() + 12 * 60 * 60 * 1000);
     await db.collection("quotes").add({
       type: "IMAGE",
       timeSlot: "ANYTIME",
@@ -57,7 +54,7 @@ async function run() {
     console.log(`Synced to Firestore: ${item.imageUrl} [${item.category}]`);
   }
 
-  fs.writeFileSync(QUEUE_FILE, JSON.stringify(queue, null, 2));
+  fs.writeFileSync(QUEUE_FILE, JSON.stringify([], null, 2));
 }
 
 run().catch((err) => {
