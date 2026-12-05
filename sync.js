@@ -1,3 +1,10 @@
+const admin = require("firebase-admin");
+const { getFirestore } = require("firebase-admin/firestore");
+const axios = require("axios");
+const FormData = require("form-data");
+const fs = require("fs");
+const path = require("path");
+
 const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 console.log("Connected Project ID:", serviceAccount.project_id);
 
@@ -53,7 +60,6 @@ async function run() {
     return;
   }
 
-  // প্রতি ১৫ মিনিটে সর্বোচ্চ ৩টা নতুন ইমেজ আপলোড করবে
   const batchFiles = files.slice(0, 3);
 
   for (const file of batchFiles) {
