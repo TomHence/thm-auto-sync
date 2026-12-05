@@ -1,4 +1,5 @@
 const admin = require("firebase-admin");
+const { getFirestore } = require("firebase-admin/firestore");
 const axios = require("axios");
 const FormData = require("form-data");
 const fs = require("fs");
@@ -8,7 +9,9 @@ const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount),
 });
-const db = admin.firestore();
+
+// তোমার AI Studio-র কাস্টম Firestore ডাটাবেস আইডি
+const db = getFirestore("ai-studio-android-tomhence-bcc46f79-1bc0-4dd6-802a-5f80b8eafecd");
 
 const QUEUE_DIR = path.join(__dirname, "quotes_queue");
 const CATEGORIES = ["DISCIPLINE", "MINDSET", "RESILIENCE", "GRATITUDE", "SUCCESS", "MORNING", "NIGHT", "SELF_GROWTH"];
@@ -84,7 +87,7 @@ async function run() {
       });
 
       console.log(`Synced: ${file} -> ${publicUrl} [${matchedCat}]`);
-      fs.unlinkSync(filePath); // আপলোড শেষ হলে ফোল্ডার থেকে মুছে দেবে
+      fs.unlinkSync(filePath);
     } catch (err) {
       console.error(`Failed for ${file}:`, err.message);
     }
