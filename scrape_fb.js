@@ -13,7 +13,7 @@ const CATEGORIES = ["DISCIPLINE", "MINDSET", "RESILIENCE", "GRATITUDE", "SUCCESS
 
 const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-// প্রথমে ImgBB চেষ্টা করবে, ফেইল করলে tmpfiles.org ফলব্যাক হিসেবে কাজ করবে
+// ১. ImgBB (১২ ঘণ্টা পর অটো-ডিলিট) -> ২. Catbox -> ৩. Tmpfiles.org
 async function uploadImage(buffer, filename) {
   if (IMGBB_API_KEY) {
     try {
@@ -21,27 +21,43 @@ async function uploadImage(buffer, filename) {
       form.append("image", buffer.toString("base64"));
 
       const res = await axios.post(
-        `https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`,
+        `https://api.imgbb.com/1/upload?expiration=43200&key=${IMGBB_API_KEY}`,
         form,
         { headers: form.getHeaders(), timeout: 30000 }
       );
       const url = res.data?.data?.url;
       if (url) return url;
     } catch (err) {
-      console.log(`ImgBB failed (${err.response?.status || err.message}), trying tmpfiles.org...`);
+      console.log(`ImgBB failed (${err.response?.status || err.message}), trying Catbox...`);
     }
   }
 
-  // Fallback: tmpfiles.org
-  const form2 = new FormData();
-  form2.append("file", buffer, { filename, contentType: "image/jpeg" });
-  const res2 = await axios.post("https://tmpfiles.org/api/v1/upload", form2, {
-    headers: { ...form2.getHeaders(), "User-Agent": BROWSER_UA },
+  // Fallback 1: Catbox
+  try {
+    const formCat = new FormData();
+    formCat.append("reqtype", "fileupload");
+    formCat.append("fileToUpload", buffer, { filename, contentType: "image/jpeg" });
+
+    const resCat = await axios.post("https://catbox.moe/user/api.php", formCat, {
+      headers: { ...formCat.getHeaders(), "User-Agent": BROWSER_UA },
+      timeout: 30000,
+    });
+    const catUrl = String(resCat.data).trim();
+    if (catUrl.startsWith("http")) return catUrl;
+  } catch (err) {
+    console.log(`Catbox failed (${err.response?.status || err.message}), trying tmpfiles.org...`);
+  }
+
+  // Fallback 2: tmpfiles.org
+  const formTmp = new FormData();
+  formTmp.append("file", buffer, { filename, contentType: "image/jpeg" });
+  const resTmp = await axios.post("https://tmpfiles.org/api/v1/upload", formTmp, {
+    headers: { ...formTmp.getHeaders(), "User-Agent": BROWSER_UA },
     timeout: 30000,
   });
 
-  const rawUrl = res2.data?.data?.url;
-  if (!rawUrl) throw new Error("Fallback upload failed");
+  const rawUrl = resTmp.data?.data?.url;
+  if (!rawUrl) throw new Error("All image uploads failed");
   return rawUrl.replace("tmpfiles.org/", "tmpfiles.org/dl/");
 }
 
@@ -93,7 +109,7 @@ async function scrape() {
     apifyUrl,
     {
       startUrls: [{ url: FB_GROUP_URL }],
-      resultsLimit: 15,
+      resultsLimit: 20,
     },
     { timeout: 180000 }
   );
