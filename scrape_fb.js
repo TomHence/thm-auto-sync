@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 
 const APIFY_TOKEN = process.env.APIFY_TOKEN;
+const IMGBB_API_KEY = process.env.IMGBB_API_KEY;
 const FB_GROUP_URL = "https://www.facebook.com/groups/tomhencemotivation";
 
 const QUEUE_FILE = path.join(__dirname, "catbox_queue.json");
@@ -12,24 +13,26 @@ const CATEGORIES = ["DISCIPLINE", "MINDSET", "RESILIENCE", "GRATITUDE", "SUCCESS
 
 const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-// প্রথমে Catbox চেষ্টা করবে, 412 বা এরর এলে Tmpfiles.org-এ আপলোড করবে
+// প্রথমে ImgBB চেষ্টা করবে, ফেইল করলে tmpfiles.org ফলব্যাক হিসেবে কাজ করবে
 async function uploadImage(buffer, filename) {
-  try {
-    const form = new FormData();
-    form.append("reqtype", "fileupload");
-    form.append("fileToUpload", buffer, { filename, contentType: "image/jpeg" });
+  if (IMGBB_API_KEY) {
+    try {
+      const form = new FormData();
+      form.append("image", buffer.toString("base64"));
 
-    const res = await axios.post("https://catbox.moe/user/api.php", form, {
-      headers: { ...form.getHeaders(), "User-Agent": BROWSER_UA },
-      timeout: 30000,
-    });
-    const url = String(res.data).trim();
-    if (url.startsWith("http")) return url;
-  } catch (err) {
-    console.log(`Catbox failed (${err.response?.status || err.message}), trying fallback...`);
+      const res = await axios.post(
+        `https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`,
+        form,
+        { headers: form.getHeaders(), timeout: 30000 }
+      );
+      const url = res.data?.data?.url;
+      if (url) return url;
+    } catch (err) {
+      console.log(`ImgBB failed (${err.response?.status || err.message}), trying tmpfiles.org...`);
+    }
   }
 
-  // Fallback: tmpfiles.org (ডাইরেক্ট ইমেজ লিংক দেয়)
+  // Fallback: tmpfiles.org
   const form2 = new FormData();
   form2.append("file", buffer, { filename, contentType: "image/jpeg" });
   const res2 = await axios.post("https://tmpfiles.org/api/v1/upload", form2, {
