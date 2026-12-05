@@ -17,9 +17,10 @@ jobs:
         with:
           node-version: "20"
       - run: npm install
-      - name: Scrape FB & Upload to Catbox
+      - name: Scrape FB & Upload to ImgBB/Catbox/Tmpfiles
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
         run: node scrape_fb.js
       - name: Save queue to repo
         run: |
