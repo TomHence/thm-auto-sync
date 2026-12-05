@@ -1,0 +1,9 @@
+{
+  "name": "thm-auto-sync",
+  "version": "1.0.0",
+  "dependencies": {
+    "axios": "^1.7.0",
+    "firebase-admin": "^12.0.0",
+    "form-data": "^4.0.0"
+  }
+}
