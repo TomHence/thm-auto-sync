@@ -44,7 +44,9 @@ async function scrape() {
     },
     { timeout: 180000 }
   );
-
+console.log("Total posts from Apify:", posts.length);
+if (posts.length > 0) console.log("Sample post:", JSON.stringify(posts[0]).slice(0, 1000));
+  
   let queue = fs.existsSync(QUEUE_FILE) ? JSON.parse(fs.readFileSync(QUEUE_FILE, "utf8")) : [];
   let seen = fs.existsSync(SEEN_FILE) ? JSON.parse(fs.readFileSync(SEEN_FILE, "utf8")) : [];
 
