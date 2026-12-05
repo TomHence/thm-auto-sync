@@ -10,15 +10,36 @@ const QUEUE_FILE = path.join(__dirname, "catbox_queue.json");
 const SEEN_FILE = path.join(__dirname, "seen_posts.json");
 const CATEGORIES = ["DISCIPLINE", "MINDSET", "RESILIENCE", "GRATITUDE", "SUCCESS", "MORNING", "NIGHT", "SELF_GROWTH"];
 
-async function uploadBufferToCatbox(buffer, filename) {
-  const form = new FormData();
-  form.append("reqtype", "fileupload");
-  form.append("fileToUpload", buffer, { filename });
+const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-  const res = await axios.post("https://catbox.moe/user/api.php", form, {
-    headers: form.getHeaders(),
+// প্রথমে Catbox চেষ্টা করবে, 412 বা এরর এলে Tmpfiles.org-এ আপলোড করবে
+async function uploadImage(buffer, filename) {
+  try {
+    const form = new FormData();
+    form.append("reqtype", "fileupload");
+    form.append("fileToUpload", buffer, { filename, contentType: "image/jpeg" });
+
+    const res = await axios.post("https://catbox.moe/user/api.php", form, {
+      headers: { ...form.getHeaders(), "User-Agent": BROWSER_UA },
+      timeout: 30000,
+    });
+    const url = String(res.data).trim();
+    if (url.startsWith("http")) return url;
+  } catch (err) {
+    console.log(`Catbox failed (${err.response?.status || err.message}), trying fallback...`);
+  }
+
+  // Fallback: tmpfiles.org (ডাইরেক্ট ইমেজ লিংক দেয়)
+  const form2 = new FormData();
+  form2.append("file", buffer, { filename, contentType: "image/jpeg" });
+  const res2 = await axios.post("https://tmpfiles.org/api/v1/upload", form2, {
+    headers: { ...form2.getHeaders(), "User-Agent": BROWSER_UA },
+    timeout: 30000,
   });
-  return res.data.trim();
+
+  const rawUrl = res2.data?.data?.url;
+  if (!rawUrl) throw new Error("Fallback upload failed");
+  return rawUrl.replace("tmpfiles.org/", "tmpfiles.org/dl/");
 }
 
 function detectCategory(text = "") {
@@ -29,7 +50,6 @@ function detectCategory(text = "") {
   );
 }
 
-// পোস্টের attachments বা media-র যেকোনো স্তর থেকে আসল ইমেজ URL খুঁজে বের করবে
 function findPostImageUrl(obj) {
   if (!obj) return null;
   if (typeof obj === "string") {
@@ -44,7 +64,6 @@ function findPostImageUrl(obj) {
       if (found) return found;
     }
   } else if (typeof obj === "object") {
-    // হাই-রেজোলিউশন ইমেজ ফিল্ডগুলো আগে চেক করবে
     const priorityKeys = ["photo_image", "image", "thumbnail", "uri", "src", "url"];
     for (const key of priorityKeys) {
       if (obj[key]) {
@@ -87,26 +106,30 @@ async function scrape() {
     const postId = post.id || post.url;
     if (!postId || seen.includes(postId)) continue;
 
-    // শুধু attachments আর media অংশে ইমেজ খুঁজবে
     const imgUrl = findPostImageUrl(post.attachments) || findPostImageUrl(post.media) || findPostImageUrl(post.imageUrl);
     if (!imgUrl) continue;
 
     try {
-      const imgRes = await axios.get(imgUrl, { responseType: "arraybuffer" });
-      const catboxUrl = await uploadBufferToCatbox(Buffer.from(imgRes.data), `fb_${Date.now()}.jpg`);
+      const imgRes = await axios.get(imgUrl, {
+        responseType: "arraybuffer",
+        headers: { "User-Agent": BROWSER_UA },
+        timeout: 30000,
+      });
+
+      const publicUrl = await uploadImage(Buffer.from(imgRes.data), `fb_${Date.now()}.jpg`);
 
       const caption = (post.text || "").trim().slice(0, 220) || "Stay consistent. Small daily steps build unstoppable momentum.";
       queue.push({
-        imageUrl: catboxUrl,
+        imageUrl: publicUrl,
         text: caption,
         category: detectCategory(caption),
       });
 
       seen.push(postId);
       added++;
-      console.log(`Queued: ${catboxUrl}`);
+      console.log(`Queued: ${publicUrl}`);
     } catch (err) {
-      console.error(`Skip post ${postId}:`, err.message);
+      console.error(`Skip post ${postId}:`, err.response?.status || err.message);
     }
   }
 
